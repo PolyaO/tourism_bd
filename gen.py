@@ -1,4 +1,3 @@
-import csv
 import random
 import re
 from datetime import date, timedelta
@@ -8,7 +7,7 @@ fake = Faker('ru_RU')
 Faker.seed(42)
 random.seed(42)
 
-OUT_DIR = '/tmp'
+OUT_SQL = '/tmp/lab4_data.sql'
 
 NUM_TOURISTS   = 300
 NUM_GUIDES     = 80
@@ -29,17 +28,17 @@ TRANSPORT_IDS = list(range(1, NUM_TRANSPORT + 1))
 LANDLORD_IDS  = list(range(1, NUM_LANDLORDS + 1))
 
 
-def write_csv(name, fieldnames, rows):
-    path = f'{OUT_DIR}/lab4_{name}.csv'
-    with open(path, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        writer.writerows(rows)
-    print(f'{path}: {len(rows)} rows')
-
-
-def b(v):
-    return 'true' if v else 'false'
+def fmt(v):
+    """Форматирует Python-значение как SQL-литерал."""
+    if v is None:
+        return 'NULL'
+    if isinstance(v, bool):
+        return 'TRUE' if v else 'FALSE'
+    if isinstance(v, float):
+        return f'{v:.2f}'
+    if isinstance(v, int):
+        return str(v)
+    return "'" + str(v).replace("'", "''") + "'"
 
 
 def clean_name(s):
@@ -61,7 +60,26 @@ def random_date(start_year=2025):
     return d.isoformat()
 
 
-# 1. Туристы
+out_lines = []
+
+
+def emit_insert(table, columns, rows, identity=False):
+    """Добавляет в out_lines один многострочный INSERT."""
+    if not rows:
+        return
+    overriding = ' OVERRIDING SYSTEM VALUE' if identity else ''
+    cols = ', '.join(columns)
+    out_lines.append(f'\n-- {table}: {len(rows)} rows')
+    out_lines.append(f'INSERT INTO {table} ({cols}){overriding} VALUES')
+    value_lines = []
+    for row in rows:
+        vals = ', '.join(fmt(row[c]) for c in columns)
+        value_lines.append(f'  ({vals})')
+    out_lines.append(',\n'.join(value_lines) + ';')
+
+
+# ---------- ГЕНЕРАЦИЯ ДАННЫХ (логика осталась той же) ----------
+
 tourists = []
 for i in TOURIST_IDS:
     tourists.append({
@@ -75,12 +93,7 @@ for i in TOURIST_IDS:
         'contact_data':  russian_phone(),
         'level_id': random.randint(1, 3),
     })
-write_csv('tourists',
-          ['id', 'last_name', 'first_name', 'middle_name',
-           'gender', 'age', 'passport_data', 'contact_data', 'level_id'],
-          tourists)
 
-# 2. Гиды
 guides = []
 for i in GUIDE_IDS:
     guides.append({
@@ -94,12 +107,7 @@ for i in GUIDE_IDS:
         'contact_data':  russian_phone(),
         'level_id': random.randint(1, 3),
     })
-write_csv('guides',
-          ['id', 'last_name', 'first_name', 'middle_name',
-           'gender', 'age', 'passport_data', 'contact_data', 'level_id'],
-          guides)
 
-# 3. Инвентарь
 inventory = []
 for i in INVENTORY_IDS:
     inventory.append({
@@ -112,19 +120,12 @@ for i in INVENTORY_IDS:
         'type': random.choice(['A', 'B', 'C']),
         'quantity': random.randint(1, 20),
     })
-write_csv('inventory',
-          ['id', 'kind', 'name', 'weight', 'volume',
-           'rental_price', 'type', 'quantity'],
-          inventory)
 
-# 4. Гид -> инвентарь
 guide_equipment = []
 for gid in GUIDE_IDS:
     for inv_id in random.sample(INVENTORY_IDS, k=random.randint(1, 3)):
         guide_equipment.append({'guide_id': gid, 'inventory_id': inv_id})
-write_csv('guide_equipment', ['guide_id', 'inventory_id'], guide_equipment)
 
-# 5. Турист арендует инвентарь
 equipment_rental = []
 for tid in TOURIST_IDS:
     chosen = random.sample(INVENTORY_IDS, k=random.randint(1, 2))
@@ -135,11 +136,7 @@ for tid in TOURIST_IDS:
             'quantity': random.randint(1, 2),
             'issue_date': random_date(),
         })
-write_csv('equipment_rental',
-          ['tourist_id', 'inventory_id', 'quantity', 'issue_date'],
-          equipment_rental)
 
-# 6. Сезоны — 5 штук, зима разделена на 2 года, name совпадает с CHECK
 seasons_data = [
     (1, 'Winter1', '2024-12-01', '2025-02-28'),
     (2, 'Spring',  '2025-03-01', '2025-05-31'),
@@ -152,9 +149,7 @@ seasons = [
     for i, n, s, e in seasons_data
 ]
 SEASON_IDS = [s['id'] for s in seasons]
-write_csv('seasons', ['id', 'name', 'start_date', 'end_date'], seasons)
 
-# 7. Точки маршрута. id=1 — «Перевал Фролова»
 route_points = []
 for i in POINT_IDS:
     route_points.append({
@@ -164,11 +159,7 @@ for i in POINT_IDS:
         'longitude': round(random.uniform(30.0, 100.0), 5),
         'short_description': fake.sentence(nb_words=8),
     })
-write_csv('route_points',
-          ['id', 'name', 'latitude', 'longitude', 'short_description'],
-          route_points)
 
-# 8. Точка-сезон
 point_season = []
 accessibilities = ['easy', 'medium', 'hard', 'closed']
 for pid in POINT_IDS:
@@ -177,14 +168,10 @@ for pid in POINT_IDS:
             'point_id': pid,
             'season_id': sid,
             'accessibility': random.choice(accessibilities),
-            'rest_possible': b(random.choice([True, False])),
+            'rest_possible': random.choice([True, False]),
             'scenic_rating': random.randint(1, 10),
         })
-write_csv('point_season',
-          ['point_id', 'season_id', 'accessibility', 'rest_possible', 'scenic_rating'],
-          point_season)
 
-# 9. Маршруты
 routes = []
 for i in ROUTE_IDS:
     routes.append({
@@ -193,9 +180,7 @@ for i in ROUTE_IDS:
         'description': fake.text(max_nb_chars=200),
         'level_id': random.randint(1, 3),
     })
-write_csv('routes', ['id', 'name', 'description', 'level_id'], routes)
 
-# 10. Подмаршруты. Гарантируем пары с точкой 1
 pairs = []
 base_pairs = [(1, 2), (2, 3), (3, 1), (1, 3), (3, 2), (2, 1), (1, 4), (4, 1)]
 for p in base_pairs:
@@ -215,9 +200,6 @@ for idx, (start, end) in enumerate(pairs[:NUM_SUBROUTES], start=1):
         'end_point_id': end,
         'length': round(random.uniform(0.5, 9.99), 2),
     })
-write_csv('subroutes',
-          ['subroute_id', 'start_point_id', 'end_point_id', 'length'],
-          subroutes)
 
 all_subroute_ids = [r['subroute_id'] for r in subroutes]
 subroutes_with_point_1 = [
@@ -225,7 +207,6 @@ subroutes_with_point_1 = [
     if r['start_point_id'] == 1 or r['end_point_id'] == 1
 ]
 
-# 11. Маршрут -> подмаршруты
 route_subroute = []
 for rid in ROUTE_IDS:
     chosen = [random.choice(subroutes_with_point_1)]
@@ -239,11 +220,7 @@ for rid in ROUTE_IDS:
             'position': pos,
             'subroute_id': sub_id,
         })
-write_csv('route_subroute',
-          ['route_id', 'position', 'subroute_id'],
-          route_subroute)
 
-# 12. Подмаршрут-сезон
 subroute_season = []
 for sr in subroutes:
     for sid in random.sample(SEASON_IDS, k=2):
@@ -253,11 +230,7 @@ for sr in subroutes:
             'scenic_rating': random.randint(1, 10),
             'extremity_rating': random.randint(1, 10),
         })
-write_csv('subroute_season',
-          ['subroute_id', 'season_id', 'scenic_rating', 'extremity_rating'],
-          subroute_season)
 
-# 13. Транспорт
 transport = []
 for i in TRANSPORT_IDS:
     transport.append({
@@ -268,11 +241,7 @@ for i in TRANSPORT_IDS:
         'luggage_capacity':   random.randint(1, 100),
         'quantity': random.randint(1, 10),
     })
-write_csv('transport',
-          ['id', 'kind', 'name', 'passenger_capacity', 'luggage_capacity', 'quantity'],
-          transport)
 
-# 14. Арендодатели: имя только из букв и пробелов
 landlords = []
 for i in LANDLORD_IDS:
     name = (fake.last_name() + ' ' + fake.last_name())[:100]
@@ -282,11 +251,7 @@ for i in LANDLORD_IDS:
         'contact_number': russian_phone(),
         'type': random.choice(['individual', 'company']),
     })
-write_csv('landlords',
-          ['id', 'name', 'contact_number', 'type'],
-          landlords)
 
-# 15. Собственный / арендованный транспорт
 own_transport = []
 rented_transport = []
 for tr_id in TRANSPORT_IDS:
@@ -303,21 +268,12 @@ for tr_id in TRANSPORT_IDS:
             'landlord_id': random.choice(LANDLORD_IDS),
             'rent_price_per_day': round(random.uniform(1000, 50000), 2),
         })
-write_csv('own_transport',
-          ['transport_id', 'transport_cost', 'maintenance_cost', 'purchase_date'],
-          own_transport)
-write_csv('rented_transport',
-          ['transport_id', 'landlord_id', 'rent_price_per_day'],
-          rented_transport)
 
-# 16. Гид -> транспорт
 guide_transport = []
 for gid in GUIDE_IDS:
     for tr_id in random.sample(TRANSPORT_IDS, k=random.randint(1, 2)):
         guide_transport.append({'guide_id': gid, 'transport_id': tr_id})
-write_csv('guide_transport', ['guide_id', 'transport_id'], guide_transport)
 
-# 17. Подмаршрут -> транспорт
 subroute_transport = []
 for sr in subroutes:
     for tr_id in random.sample(TRANSPORT_IDS, k=random.randint(1, 2)):
@@ -325,11 +281,7 @@ for sr in subroutes:
             'subroute_id': sr['subroute_id'],
             'transport_id': tr_id,
         })
-write_csv('subroute_transport',
-          ['subroute_id', 'transport_id'],
-          subroute_transport)
 
-# 18. Походы и связи
 route_levels = {r['id']: r['level_id'] for r in routes}
 
 book, book_tourist, book_guide = [], [], []
@@ -368,7 +320,7 @@ for bid in range(1, NUM_BOOK + 1):
                 'inventory_id': inv_id,
                 'quantity': random.randint(1, 3),
             })
-# дополнительные походы в Winter2
+
 for offset, bid in enumerate(range(NUM_BOOK + 1, NUM_BOOK + 21)):
     start = date(2025, 12, 1) + timedelta(days=offset % 25)
     end = start + timedelta(days=random.randint(3, 10))
@@ -381,11 +333,99 @@ for offset, bid in enumerate(range(NUM_BOOK + 1, NUM_BOOK + 21)):
     for gid in random.sample(GUIDE_IDS, k=2 if route_levels[rid] == 3 else 1):
         book_guide.append({'trip_id': bid, 'guide_id': gid})
 
-write_csv('book', ['id', 'start_date', 'end_date', 'state'], book)
-write_csv('book_tourist', ['trip_id', 'tourist_id'], book_tourist)
-write_csv('book_guide', ['trip_id', 'guide_id'], book_guide)
-write_csv('book_route', ['trip_id', 'route_id'], book_route)
-write_csv('book_transport', ['trip_id', 'transport_id'], book_transport)
-write_csv('book_inventory', ['trip_id', 'inventory_id', 'quantity'], book_inventory)
 
-print('Генерация завершена.')
+# ---------- СБОРКА SQL ----------
+
+out_lines.append('-- Generated by gen.py. Do not edit by hand.')
+out_lines.append('BEGIN;')
+
+emit_insert('tourists',
+            ['id', 'last_name', 'first_name', 'middle_name',
+             'gender', 'age', 'passport_data', 'contact_data', 'level_id'],
+            tourists, identity=True)
+emit_insert('guides',
+            ['id', 'last_name', 'first_name', 'middle_name',
+             'gender', 'age', 'passport_data', 'contact_data', 'level_id'],
+            guides, identity=True)
+emit_insert('inventory',
+            ['id', 'kind', 'name', 'weight', 'volume',
+             'rental_price', 'type', 'quantity'],
+            inventory, identity=True)
+emit_insert('guide_equipment', ['guide_id', 'inventory_id'], guide_equipment)
+emit_insert('equipment_rental',
+            ['tourist_id', 'inventory_id', 'quantity', 'issue_date'],
+            equipment_rental)
+emit_insert('seasons',
+            ['id', 'name', 'start_date', 'end_date'],
+            seasons, identity=True)
+emit_insert('route_points',
+            ['id', 'name', 'latitude', 'longitude', 'short_description'],
+            route_points, identity=True)
+emit_insert('point_season',
+            ['point_id', 'season_id', 'accessibility', 'rest_possible', 'scenic_rating'],
+            point_season)
+emit_insert('routes',
+            ['id', 'name', 'description', 'level_id'],
+            routes, identity=True)
+emit_insert('subroutes',
+            ['subroute_id', 'start_point_id', 'end_point_id', 'length'],
+            subroutes, identity=True)
+emit_insert('route_subroute',
+            ['route_id', 'position', 'subroute_id'],
+            route_subroute)
+emit_insert('subroute_season',
+            ['subroute_id', 'season_id', 'scenic_rating', 'extremity_rating'],
+            subroute_season)
+emit_insert('transport',
+            ['id', 'kind', 'name', 'passenger_capacity', 'luggage_capacity', 'quantity'],
+            transport, identity=True)
+emit_insert('landlords',
+            ['id', 'name', 'contact_number', 'type'],
+            landlords, identity=True)
+emit_insert('own_transport',
+            ['transport_id', 'transport_cost', 'maintenance_cost', 'purchase_date'],
+            own_transport)
+emit_insert('rented_transport',
+            ['transport_id', 'landlord_id', 'rent_price_per_day'],
+            rented_transport)
+emit_insert('guide_transport', ['guide_id', 'transport_id'], guide_transport)
+emit_insert('subroute_transport',
+            ['subroute_id', 'transport_id'],
+            subroute_transport)
+emit_insert('book', ['id', 'start_date', 'end_date', 'state'], book, identity=True)
+emit_insert('book_tourist', ['trip_id', 'tourist_id'], book_tourist)
+emit_insert('book_guide', ['trip_id', 'guide_id'], book_guide)
+emit_insert('book_route', ['trip_id', 'route_id'], book_route)
+emit_insert('book_transport', ['trip_id', 'transport_id'], book_transport)
+emit_insert('book_inventory',
+            ['trip_id', 'inventory_id', 'quantity'], book_inventory)
+
+
+# ---------- СБРОС ПОСЛЕДОВАТЕЛЬНОСТЕЙ ----------
+
+IDENTITY_TABLES = [
+    ('tourists',     'id'),
+    ('guides',       'id'),
+    ('inventory',    'id'),
+    ('seasons',      'id'),
+    ('route_points', 'id'),
+    ('routes',       'id'),
+    ('subroutes',    'subroute_id'),
+    ('transport',    'id'),
+    ('landlords',    'id'),
+    ('book',         'id'),
+]
+
+out_lines.append('\n-- Reset identity sequences after explicit IDs')
+for tbl, col in IDENTITY_TABLES:
+    out_lines.append(
+        f"SELECT setval(pg_get_serial_sequence('{tbl}', '{col}'), "
+        f"GREATEST(COALESCE((SELECT MAX({col}) FROM {tbl}), 1), 1), TRUE);"
+    )
+
+out_lines.append('\nCOMMIT;')
+
+with open(OUT_SQL, 'w', encoding='utf-8') as f:
+    f.write('\n'.join(out_lines) + '\n')
+
+print(f'SQL written to {OUT_SQL}')
