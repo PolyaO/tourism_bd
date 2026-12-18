@@ -1,0 +1,36 @@
+\copy tourists(id, last_name, first_name, middle_name, gender, age, passport_data, contact_data, level_id) FROM '/tmp/lab4_tourists.csv' WITH (FORMAT csv, HEADER true);
+\copy guides(id, last_name, first_name, middle_name, gender, age, passport_data, contact_data, level_id) FROM '/tmp/lab4_guides.csv' WITH (FORMAT csv, HEADER true);
+\copy inventory(id, kind, name, weight, volume, rental_price, type, quantity) FROM '/tmp/lab4_inventory.csv' WITH (FORMAT csv, HEADER true);
+\copy guide_equipment(guide_id, inventory_id) FROM '/tmp/lab4_guide_equipment.csv' WITH (FORMAT csv, HEADER true);
+\copy equipment_rental(tourist_id, inventory_id, quantity, issue_date) FROM '/tmp/lab4_equipment_rental.csv' WITH (FORMAT csv, HEADER true);
+\copy seasons(id, name, start_date, end_date) FROM '/tmp/lab4_seasons.csv' WITH (FORMAT csv, HEADER true);
+\copy route_points(id, name, latitude, longitude, short_description) FROM '/tmp/lab4_route_points.csv' WITH (FORMAT csv, HEADER true);
+\copy point_season(point_id, season_id, accessibility, rest_possible, scenic_rating) FROM '/tmp/lab4_point_season.csv' WITH (FORMAT csv, HEADER true);
+\copy routes(id, name, description, level_id) FROM '/tmp/lab4_routes.csv' WITH (FORMAT csv, HEADER true);
+\copy subroutes(subroute_id, start_point_id, end_point_id, length) FROM '/tmp/lab4_subroutes.csv' WITH (FORMAT csv, HEADER true);
+\copy route_subroute(route_id, position, subroute_id) FROM '/tmp/lab4_route_subroute.csv' WITH (FORMAT csv, HEADER true);
+\copy subroute_season(subroute_id, season_id, scenic_rating, extremity_rating) FROM '/tmp/lab4_subroute_season.csv' WITH (FORMAT csv, HEADER true);
+\copy transport(id, kind, name, passenger_capacity, luggage_capacity, quantity) FROM '/tmp/lab4_transport.csv' WITH (FORMAT csv, HEADER true);
+\copy landlords(id, name, contact_number, type) FROM '/tmp/lab4_landlords.csv' WITH (FORMAT csv, HEADER true);
+\copy own_transport(transport_id, transport_cost, maintenance_cost, purchase_date) FROM '/tmp/lab4_own_transport.csv' WITH (FORMAT csv, HEADER true);
+\copy rented_transport(transport_id, landlord_id, rent_price_per_day) FROM '/tmp/lab4_rented_transport.csv' WITH (FORMAT csv, HEADER true);
+\copy guide_transport(guide_id, transport_id) FROM '/tmp/lab4_guide_transport.csv' WITH (FORMAT csv, HEADER true);
+\copy subroute_transport(subroute_id, transport_id) FROM '/tmp/lab4_subroute_transport.csv' WITH (FORMAT csv, HEADER true);
+\copy book(id, start_date, end_date, state) FROM '/tmp/lab4_book.csv' WITH (FORMAT csv, HEADER true);
+\copy book_tourist(trip_id, tourist_id) FROM '/tmp/lab4_book_tourist.csv' WITH (FORMAT csv, HEADER true);
+\copy book_guide(trip_id, guide_id) FROM '/tmp/lab4_book_guide.csv' WITH (FORMAT csv, HEADER true);
+\copy book_route(trip_id, route_id) FROM '/tmp/lab4_book_route.csv' WITH (FORMAT csv, HEADER true);
+\copy book_transport(trip_id, transport_id) FROM '/tmp/lab4_book_transport.csv' WITH (FORMAT csv, HEADER true);
+\copy book_inventory(trip_id, inventory_id, quantity) FROM '/tmp/lab4_book_inventory.csv' WITH (FORMAT csv, HEADER true);
+
+-- Подтянуть последовательности после явной загрузки id
+SELECT setval(pg_get_serial_sequence('tourists', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM tourists), 1), 1), TRUE);
+SELECT setval(pg_get_serial_sequence('guides', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM guides), 1), 1), TRUE);
+SELECT setval(pg_get_serial_sequence('inventory', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM inventory), 1), 1), TRUE);
+SELECT setval(pg_get_serial_sequence('seasons', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM seasons), 1), 1), TRUE);
+SELECT setval(pg_get_serial_sequence('route_points', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM route_points), 1), 1), TRUE);
+SELECT setval(pg_get_serial_sequence('routes', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM routes), 1), 1), TRUE);
+SELECT setval(pg_get_serial_sequence('subroutes', 'subroute_id'), GREATEST(COALESCE((SELECT MAX(subroute_id) FROM subroutes), 1), 1), TRUE);
+SELECT setval(pg_get_serial_sequence('transport', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM transport), 1), 1), TRUE);
+SELECT setval(pg_get_serial_sequence('landlords', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM landlords), 1), 1), TRUE);
+SELECT setval(pg_get_serial_sequence('book', 'id'), GREATEST(COALESCE((SELECT MAX(id) FROM book), 1), 1), TRUE);
